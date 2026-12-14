@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>India Flood AI: flood risk for every district in India</title>
+<meta name="description" content="An open-source AI that estimates the chance of a flood starting in the next 7 days for every district in India, and how sure it is.">
+<meta property="og:title" content="India Flood AI">
+<meta property="og:description" content="Flood risk for every district in India for the next 7 days, with an honest measure of how sure the AI is.">
+<meta property="og:type" content="website">
+<link rel="icon" href="images/icon.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1f2937; background: #f4f6f8; }
+  header { background: linear-gradient(90deg, #1864ab, #1c7ed6); color: #fff; padding: 16px 22px; display: flex; align-items: center; gap: 14px; }
+  header img { width: 46px; height: 46px; }
+  header h1 { margin: 0; font-size: 1.45rem; }
+  header p { margin: 3px 0 0; font-size: .9rem; opacity: .92; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 16px; }
+  .toggle { display: inline-flex; background: #fff; border-radius: 10px; padding: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.1); margin-bottom: 10px; }
+  .toggle button { border: 0; background: none; padding: 8px 16px; border-radius: 8px; font-size: .95rem; cursor: pointer; color: #1f2937; }
+  .toggle button.on { background: #1864ab; color: #fff; }
+  .note { background: #fff3bf; border-radius: 8px; padding: 9px 12px; font-size: .88rem; margin-bottom: 12px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 10px; }
+  .kpi { background: #fff; border-radius: 10px; padding: 10px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .kpi b { display: block; font-size: 1.6rem; }
+  .kpi span { font-size: .8rem; color: #555; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .82rem; margin: 6px 0 12px; }
+  .legend i { display: inline-block; width: 13px; height: 13px; border-radius: 3px; margin-right: 5px; vertical-align: -2px; }
+  .main { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; }
+  @media (max-width: 900px) { .main { grid-template-columns: 1fr; } }
+  #map { height: 640px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.1); background: #dde7f0; }
+  @media (max-width: 900px) { #map { height: 460px; } }
+  .panel { background: #fff; border-radius: 10px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .panel h2 { margin: 0 0 6px; font-size: 1.2rem; }
+  .bar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; margin: 6px 0 4px; font-size: .72rem; color: #fff; }
+  .bar div { display: flex; align-items: center; justify-content: center; white-space: nowrap; }
+  input { width: 100%; padding: 9px; border-radius: 8px; border: 1px solid #ccc; font-size: .95rem; margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; }
+  th { background: #f1f3f5; }
+  tr.click { cursor: pointer; } tr.click:hover { background: #e7f5ff; }
+  .tag { padding: 2px 8px; border-radius: 10px; color: #fff; font-size: .75rem; white-space: nowrap; }
+  section { margin-top: 18px; }
+  section img { max-width: 100%; border-radius: 8px; background: #fff; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 900px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+  .big { font-size: 2rem; font-weight: 700; color: #1864ab; }
+  .muted { color: #666; font-size: .87rem; }
+  footer { font-size: .78rem; color: #666; padding: 22px; text-align: center; line-height: 1.5; }
+</style>
+</head>
+<body>
+<header>
+  <img src="images/icon.png" alt="">
+  <div>
+    <h1>India Flood AI</h1>
+    <p>The chance of a flood starting in the next 7 days, for every district in India, and how sure the AI is</p>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="toggle">
+    <button id="btn-live" class="on">This week</button>
+    <button id="btn-replay">Replay: a real flood week</button>
+  </div>
+  <div class="note" id="note">Loading the map…</div>
+  <div class="kpis" id="kpis"></div>
+  <div class="legend" id="legend"></div>
+  <div class="main">
+    <div id="map"></div>
+    <div class="panel">
+      <input id="search" list="names" placeholder="Search a district (or click the map)">
+      <datalist id="names"></datalist>
+      <div id="details"><p class="muted">Click any district on the map to see its risk, how sure the AI is, and why.</p></div>
+    </div>
+  </div>
+
+  <section class="panel" id="top-section">
+    <h2>Top 15 districts by risk this week</h2>
+    <table id="top"><thead><tr><th>District</th><th>State</th><th>Risk</th><th>Chance</th><th>Likely range</th><th>Confidence</th><th>Rain next 7 days</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section class="panel">
+    <h2>Does it work? Three honest tests</h2>
+    <div class="grid3">
+      <div><div class="big" id="t1">-</div><p class="muted" id="t1-text"></p></div>
+      <div><div class="big" id="t2">-</div><p class="muted" id="t2-text"></p></div>
+      <div><div class="big" id="t3">-</div><p class="muted" id="t3-text"></p></div>
+    </div>
+    <table id="results"><thead><tr><th>Method (2022-2023, years the AI never saw)</th><th>ROC-AUC</th><th>PR-AUC</th><th>Floods caught</th><th>Alerts that were right</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section class="panel">
+    <h2>Seen from space</h2>
+    <img src="images/assam_2022.png" alt="Sentinel-1 radar images of the 2022 Assam floods" loading="lazy">
+    <p class="muted">Sentinel-1 radar images of the June 2022 Assam floods (new water in blue). The AI had Barpeta, Kamrup and Nalbari at <b>Severe</b> the week before.</p>
+  </section>
+
+  <section class="panel">
+    <h2>How sure is it?</h2>
+    <p class="muted">Every district gets 310 answers: 31 versions of the weather forecast x 10 AI models. Their spread gives the likely range and the confidence level. Missing or conflicting data, and rain beyond anything on record, lower the confidence.</p>
+    <div class="grid2">
+      <div><h3>Do the AI's chances come true?</h3><img src="images/07_reliability.png" alt="Reliability chart" loading="lazy"></div>
+      <div><h3>What the forecast is most sensitive to</h3><img src="images/07_sensitivity.png" alt="Sensitivity chart" loading="lazy"></div>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <b>A research and educational tool, not an official warning service.</b> Always follow the India Meteorological Department (IMD), the Central Water Commission (CWC) and your district administration.<br>
+  Data: India Flood Inventory (IIT Delhi and IMD, CC BY-NC 4.0), NASA POWER, Open-Meteo, NOAA GFS ensemble, HydroSHEDS, Copernicus DEM and Sentinel-1, WorldPop, geoBoundaries (ODbL), Natural Earth. Map tiles &copy; OpenStreetMap contributors.<br>
+  Open-source code (MIT). The flood data and AI models are for non-commercial use.
+</footer>
+
+<script>
+const COLOURS = {Low: "#2f9e44", Watch: "#f2c94c", Warning: "#f08c00", Severe: "#c92a2a"};
+const MEANING = {Low: "No special action needed.", Watch: "Flooding is possible. Stay informed.",
+  Warning: "Flooding is likely. Prepare to move people and belongings.", Severe: "High chance of flooding. Act now."};
+const pct = x => (x == null ? "-" : (100 * x).toFixed(1) + "%");
+const people = n => n >= 1e6 ? (n / 1e6).toFixed(1) + " million" : Math.round(n || 0).toLocaleString();
+const tag = l => `<span class="tag" style="background:${COLOURS[l] || "#999"}">${l}</span>`;
+const kpi = (value, label) => `<div class="kpi"><b>${value}</b><span>${label}</span></div>`;
+
+let meta = null, features = [], layers = {}, geoLayer = null, mode = "live";
+const floodDots = L.layerGroup();
+
+document.getElementById("legend").innerHTML = Object.entries(COLOURS)
+  .map(([l, c]) => `<span><i style="background:${c}"></i><b>${l}</b>: ${MEANING[l]}</span>`).join("") +
+  `<span id="dot-key" style="display:none"><i style="background:#1c3d8f;border-radius:50%"></i>a flood really started that week</span>`;
+
+const map = L.map("map").setView([22.5, 82.5], 5);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+  {attribution: "&copy; OpenStreetMap contributors", maxZoom: 10}).addTo(map);
+
+const levelOf = p => (mode === "live" ? p.risk_level : p.r_level);
+
+function showLive(p) {
+  const bar = ["Low", "Watch", "Warning", "Severe"].map(l => {
+    const s = p["share_" + l.toLowerCase()] || 0;
+    return s > 0 ? `<div style="width:${100 * s}%;background:${COLOURS[l]}">${s >= 0.12 ? l + " " + Math.round(100 * s) + "%" : ""}</div>` : "";
+  }).join("");
+  const reasons = (p.reasons || "").split("; ").filter(Boolean).map(r => `<li>${r}</li>`).join("") ||
+    "<li>No strong reasons: the risk is low.</li>";
+  document.getElementById("details").innerHTML = `
+    <h2>${p.district}, ${p.state}</h2>
+    <p>${tag(p.risk_level)} ${MEANING[p.risk_level]}</p>
+    <p>Chance a flood starts this week: <b>${pct(p.chance)}</b> (likely ${pct(p.chance_low)} to ${pct(p.chance_high)}).
+       ${people(p.population)} people live here.</p>
+    <p><b>Confidence: ${p.confidence}.</b> ${p.confidence_reason}</p>
+    <p class="muted">Risk level in each of the 31 weather versions x 10 AI models:</p>
+    <div class="bar">${bar}</div>
+    <p><b>Rain in the next 7 days:</b> about ${p.rain_next_7d} mm (likely ${p.rain_p10} to ${p.rain_p90} mm).
+       Upstream along the river: ${p.up_rain_next_7d} mm.</p>
+    <p><b>Why the AI rated it this way:</b></p><ul>${reasons}</ul>`;
+}
+
+function showReplay(p) {
+  const happened = p.r_flood === 1
+    ? "<b>Yes: a flood really started here that week.</b>"
+    : "No flood was recorded here that week.";
+  document.getElementById("details").innerHTML = `
+    <h2>${p.district}, ${p.state}</h2>
+    <p class="muted">Replay of ${meta.replay.label}, a year the AI never saw during training.</p>
+    <p>What the AI said beforehand: ${tag(p.r_level)} (chance ${pct(p.r_chance)})</p>
+    <p>${happened}</p>`;
+}
+
+function show(p) { (mode === "live" ? showLive : showReplay)(p); }
+
+function draw() {
+  const live = mode === "live";
+  document.getElementById("btn-live").classList.toggle("on", live);
+  document.getElementById("btn-replay").classList.toggle("on", !live);
+  document.getElementById("top-section").style.display = live ? "" : "none";
+  document.getElementById("dot-key").style.display = live ? "none" : "";
+  geoLayer.setStyle(f => ({fillColor: COLOURS[levelOf(f.properties)] || "#dee2e6", color: "#fff", weight: 0.5, fillOpacity: 0.75}));
+  if (live) map.removeLayer(floodDots); else floodDots.addTo(map);
+
+  const count = l => features.filter(p => levelOf(p) === l).length;
+  if (live) {
+    const atRisk = features.filter(p => p.risk_level === "Warning" || p.risk_level === "Severe");
+    document.getElementById("note").innerHTML = `Forecast for <b>${meta.forecast_for}</b>, made ${meta.updated}
+      with ${meta.weather_versions} versions of the weather forecast x ${meta.ai_models} AI models.`;
+    document.getElementById("kpis").innerHTML = kpi(count("Severe"), "Severe") + kpi(count("Warning"), "Warning") +
+      kpi(count("Watch"), "Watch") + kpi(people(atRisk.reduce((a, p) => a + (p.population || 0), 0)), "People in Warning/Severe districts") +
+      kpi(features.filter(p => p.confidence === "High").length, "Districts with High confidence");
+  } else {
+    const r = meta.replay;
+    document.getElementById("note").innerHTML = `Replay of <b>${r.label}</b>: the North India and Karnataka floods.
+      This shows what the AI predicted at the start of that week, in a year it never saw during training.
+      Blue dots mark districts where a flood really started.`;
+    document.getElementById("kpis").innerHTML = kpi(r.floods, "Floods that really started") +
+      kpi(r.flagged, "...flagged by the AI beforehand (Watch or higher)") + kpi(r.warned, "...at Warning or higher") +
+      kpi(count("Severe"), "Districts the AI put at Severe");
+  }
+}
+
+Promise.all([fetch("data/meta.json").then(r => r.json()), fetch("data/districts.geojson").then(r => r.json())])
+.then(([m, geo]) => {
+  meta = m;
+  features = geo.features.map(f => f.properties).filter(p => p.risk_level);
+  geoLayer = L.geoJSON(geo, {
+    onEachFeature: (f, layer) => {
+      const p = f.properties;
+      layers[p.district + ", " + p.state] = layer;
+      layer.bindTooltip(() => mode === "live"
+        ? `<b>${p.district}</b>, ${p.state}<br>Risk: ${p.risk_level}<br>Chance: ${pct(p.chance)} (likely ${pct(p.chance_low)} to ${pct(p.chance_high)})<br>Confidence: ${p.confidence}`
+        : `<b>${p.district}</b>, ${p.state}<br>AI said: ${p.r_level} (${pct(p.r_chance)})<br>${p.r_flood === 1 ? "A flood really started" : "No flood recorded"}`);
+      layer.on("click", () => show(p));
+      if (p.r_flood === 1) {
+        L.circleMarker(layer.getBounds().getCenter(), {radius: 5, color: "#fff", weight: 1.5, fillColor: "#1c3d8f", fillOpacity: 1})
+          .bindTooltip(`Real flood: ${p.district}, ${p.state}`).addTo(floodDots);
+      }
+    }
+  }).addTo(map);
+
+  document.getElementById("names").innerHTML = Object.keys(layers).sort().map(n => `<option value="${n}">`).join("");
+  document.getElementById("search").addEventListener("change", e => {
+    const layer = layers[e.target.value];
+    if (layer) { map.fitBounds(layer.getBounds(), {maxZoom: 8}); show(layer.feature.properties); }
+  });
+
+  const top = [...features].sort((a, b) => b.chance - a.chance).slice(0, 15);
+  document.querySelector("#top tbody").innerHTML = top.map(p =>
+    `<tr class="click" data-n="${p.district}, ${p.state}"><td>${p.district}</td><td>${p.state}</td><td>${tag(p.risk_level)}</td><td>${pct(p.chance)}</td><td>${pct(p.chance_low)} to ${pct(p.chance_high)}</td><td>${p.confidence}</td><td>${p.rain_next_7d} mm</td></tr>`).join("");
+  document.querySelectorAll("#top tr.click").forEach(tr => tr.addEventListener("click", () => {
+    const layer = layers[tr.dataset.n];
+    map.fitBounds(layer.getBounds(), {maxZoom: 8}); show(layer.feature.properties);
+    window.scrollTo({top: 0, behavior: "smooth"});
+  }));
+
+  const t = m.real_test, s = m.same;
+  document.getElementById("t1").textContent = `${t.watch}%`;
+  document.getElementById("t1-text").textContent = `of the ${t.districts} flooded districts in ${t.floods} big 2024-25 floods were flagged 3 days ahead (Watch or higher), using only the forecasts issued at the time. ${t.warning}% were at Warning or higher.`;
+  document.getElementById("t2").textContent = `${m.replay.flagged} of ${m.replay.floods}`;
+  document.getElementById("t2-text").textContent = `real floods in the week of ${m.replay.label} were flagged by the AI beforehand (try the Replay button above).`;
+  document.getElementById("t3").textContent = `+${Math.round(100 * (s.ai_caught / s.rule_caught - 1))}%`;
+  document.getElementById("t3-text").textContent = `more floods caught than a simple "heavy rain forecast" rule with the same number of alerts (2022-2023, years the AI never saw).`;
+  document.querySelector("#results tbody").innerHTML = m.test.map(r =>
+    `<tr><td>${r.method}</td><td>${r["ROC-AUC"]}</td><td>${r["PR-AUC"]}</td><td>${r["floods caught"]}</td><td>${r["alerts that were right"]}</td></tr>`).join("");
+
+  document.getElementById("btn-live").addEventListener("click", () => { mode = "live"; draw(); });
+  document.getElementById("btn-replay").addEventListener("click", () => { mode = "replay"; draw(); });
+  draw();
+})
+.catch(err => {
+  document.getElementById("note").textContent = "Sorry, the map data couldn't be loaded. Please refresh the page.";
+  console.error(err);
+});
+</script>
+</body>
+</html>

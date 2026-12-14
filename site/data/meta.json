@@ -1,0 +1,55 @@
+{
+ "forecast_for": "2026-12-12 to 2026-12-18",
+ "updated": "2026-12-12 17:50",
+ "nasa_until": "2026-12-09",
+ "weather_versions": 31,
+ "ai_models": 10,
+ "test": [
+  {
+   "method": "AI model",
+   "ROC-AUC": 0.888,
+   "PR-AUC": 0.198,
+   "floods caught": "778/1347 (58%)",
+   "alerts that were right": "11.4%",
+   "alerts raised": 6814
+  },
+  {
+   "method": "Rule: rain forecast",
+   "ROC-AUC": 0.859,
+   "PR-AUC": 0.129,
+   "floods caught": "879/1347 (65%)",
+   "alerts that were right": "7.3%",
+   "alerts raised": 12085
+  },
+  {
+   "method": "Rule: flood-prone district",
+   "ROC-AUC": 0.689,
+   "PR-AUC": 0.046,
+   "floods caught": "663/1347 (49%)",
+   "alerts that were right": "4.0%",
+   "alerts raised": 16432
+  }
+ ],
+ "same": {
+  "alerts": 6814,
+  "ai_caught": 778,
+  "rule_caught": 680,
+  "total_floods": 1347
+ },
+ "real_test": {
+  "floods": 7,
+  "districts": 63,
+  "watch": 100,
+  "warning": 84,
+  "rule": 100,
+  "others_warning": 71,
+  "others_rule": 83
+ },
+ "replay": {
+  "week": "2023-07-03",
+  "label": "3-9 July 2023",
+  "floods": 97,
+  "flagged": 93,
+  "warned": 68
+ }
+}
